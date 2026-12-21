@@ -87,4 +87,4 @@ This project is primarily an educational and experimental exploration of operati
 
 ## License
 
-No license has been specified yet.
+[LICENSE]
