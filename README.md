@@ -87,4 +87,4 @@ This project is primarily an educational and experimental exploration of operati
 
 ## License
 
-[LICENSE]
+[LICENSE](https://github.com/Rasa8877/CelestiaOS/blob/main/LICENSE)
