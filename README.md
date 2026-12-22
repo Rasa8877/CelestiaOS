@@ -59,11 +59,7 @@ Run CelestiaOS using QEMU:
 make run
 ```
 
-The build system also includes an optional floppy image target:
-
-```bash
-make run_floppy
-```
+The build system launches the bootable ISO with a separate virtual disk for persistent storage.
 
 ## Project Structure
 
