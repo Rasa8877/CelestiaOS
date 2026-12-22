@@ -5,7 +5,6 @@
 CelestiaOS is an experimental operating system project built from scratch, featuring a custom kernel, command-line interface, low-level hardware interaction, and persistent variable storage.
 
 > **Current version:** 0.1.5.2
-
 > **Status:** Early development  
 > **Architecture:** x86 (32-bit)
 
