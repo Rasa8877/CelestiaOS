@@ -645,7 +645,7 @@ static void execute_command(char *cmd) {
 
     // ---- setbgcolor ----
     if (strncmp(cmd, "setbgcolor ", 11) == 0) {
-        if (!rooted_count < 1) {
+        if (rooted_count < 1) {
             screen_putchar('\n');
             const char *err = "rooted: command requires root privileges\n";
             while (*err) screen_putchar(*err++);

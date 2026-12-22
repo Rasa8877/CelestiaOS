@@ -132,6 +132,17 @@ void screen_set_bg_color(unsigned char r, unsigned char g, unsigned char b) {
     outb(0x3C9, r >> 2);
     outb(0x3C9, g >> 2);
     outb(0x3C9, b >> 2);
+
+    default_attr = (default_attr & 0x0F) | 0x10;
+
+    for (int i = 0; i < COLS * ROWS; i++) {
+        uint16_t cell = vga[i];
+
+        uint8_t attr = (uint8_t)(cell >> 8);
+        attr = (attr & 0x0F) | 0x10;
+
+        vga[i] = ((uint16_t)attr << 8) | (cell & 0x00FF);
+    }
 }
 
 void screen_set_fg_color(unsigned char r, unsigned char g, unsigned char b) {

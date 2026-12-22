@@ -76,3 +76,6 @@ v0.1.5
 
 v0.1.5.1
 - Changed the name of the latest theme (White on Black)
+
+v0.1.5.2
+- Fixed `setbgcolor` command bugs.

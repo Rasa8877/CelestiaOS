@@ -5,6 +5,7 @@
 #include "varstore.h"
 #include "splash.h"
 #include "version.h"
+#include <stddef.h>
 
 // strcmp helper
 static int strcmp(const char *s1, const char *s2) {
@@ -15,6 +16,22 @@ static int strcmp(const char *s1, const char *s2) {
 // I/O and reboot helpers
 static inline void outb(unsigned short port, unsigned char val) {
     asm volatile ("outb %0, %1" : : "a"(val), "d"(port));
+}
+
+// Turn string into integer
+unsigned char string_to_uint8(const char *str) {
+    int result = 0;
+    int i = 0;
+
+    while (str[i] != '\0')
+    {
+        int digit = str[i] - '0';
+
+        result = result * 10 + digit;
+
+        i++;
+    }
+    return result;
 }
 
 static void reboot(void) {
@@ -61,21 +78,21 @@ static void theme_selector(void) {
 
 // ---------- Kernel Entry ----------
 void kernel_main(unsigned int magic, unsigned int addr) {
-    // 1. Set default attribute (white on black)
+    // Set default attribute (white on black)
     screen_set_default_attr(0x0F);
     screen_init();
 
     keyboard_init();
     varstore_init();
 
-    // 2. Check if theme is already set
+    // Check if theme is already set
     const char *theme = varstore_get("__theme");
     if (!theme || theme[0] == '\0') {
         theme_selector();   // this will never return
     }
 
 
-    // 3. Apply theme
+    // Apply theme
     if (strcmp(theme, "green") == 0) {
         screen_set_default_attr(0x02);   // green on black
     } else if (strcmp(theme, "amber") == 0) {
@@ -93,7 +110,19 @@ void kernel_main(unsigned int magic, unsigned int addr) {
     }
     screen_clear();
 
-    // 4. Boot normally
+    // Save custom background
+    const char *bg_r = varstore_get("__bg_r");
+    const char *bg_g = varstore_get("__bg_g");
+    const char *bg_b = varstore_get("__bg_b");
+    if (bg_r != NULL && bg_g != NULL && bg_b != NULL) {
+        unsigned char _bg_r = string_to_uint8(bg_r);
+        unsigned char _bg_g = string_to_uint8(bg_g);
+        unsigned char _bg_b = string_to_uint8(bg_b);
+
+        screen_set_bg_color(_bg_r, _bg_g, _bg_b);
+    }
+
+    // Boot normally
     show_splash();
     shell_run();
 
