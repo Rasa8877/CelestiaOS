@@ -1,0 +1,23 @@
+# Build files
+*.o
+*.bin
+*.elf
+*.iso
+
+# Build directories
+build/
+iso/
+bin/
+objects/
+
+# Generated files
+*.img
+*.map
+
+# Temporary files
+*.tmp
+*.log
+
+# Editor
+*.swp
+*.swo

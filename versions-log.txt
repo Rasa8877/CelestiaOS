@@ -79,3 +79,6 @@ v0.1.5.1
 
 v0.1.5.2
 - Fixed `setbgcolor` command bugs.
+
+v0.1.5.3
+- Added `size` command for checking the size of files.

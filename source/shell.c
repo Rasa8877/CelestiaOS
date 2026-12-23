@@ -11,6 +11,9 @@
 #define MAX_CMD_LEN 256
 #define MAX_PATH 256
 #define HISTORY_SIZE 16
+#define STORAGE_SECTOR_SIZE 512
+#define STORAGE_TOTAL_SECTORS 4096
+#define STORAGE_TOTAL_BYTES (STORAGE_SECTOR_SIZE * STORAGE_TOTAL_SECTORS)
 
 // ---------- Global state ----------
 static char cmd_buf[MAX_CMD_LEN];
@@ -92,7 +95,7 @@ static void int_to_str(int num, char *out) {
 static const char *builtin_commands[] = {
     "say", "sv", "delv", "version", "help", "cl", "clear",
     "ld", "fd", "qw", "md", "rem", "remd", "yremd",
-    "reboot", "shutdown", "rooted", "ed", "runB", "basicHow", NULL
+    "size", "reboot", "shutdown", "rooted", "ed", "runB", "basicHow", NULL
 };
 
 // ---------- history ----------
@@ -217,6 +220,90 @@ static void delete_all_entries_under(const char *path) {
         if (strncmp(real, path, len) == 0 && real[len] == '/') {
             varstore_delete(name);
         }
+    }
+}
+
+// ---------- size helpers ----------
+static void print_uint(unsigned int num) {
+    char buf[16];
+    int i = 0;
+    if (num == 0) {
+        screen_putchar('0');
+        return;
+    }
+    while (num > 0) {
+        buf[i++] = '0' + (num % 10);
+        num /= 10;
+    }
+    while (i > 0) screen_putchar(buf[--i]);
+}
+
+static int is_hidden_entry(const char *name) {
+    const char *base = name;
+    const char *p = name;
+    while (*p) {
+        if (*p == '/') base = p + 1;
+        p++;
+    }
+    return (base[0] == '_' && base[1] == '_') || base[0] == '.';
+}
+
+static int entry_under_dir(const char *real, const char *dir) {
+    int dir_len = strlen(dir);
+    if (dir_len == 0) return 1;
+    return strncmp(real, dir, dir_len) == 0 && real[dir_len] == '/';
+}
+
+// Returns total file data bytes under dir (recursive), and fills hidden/count stats if given.
+static unsigned int directory_size(const char *dir, unsigned int *hidden_bytes, int *file_count) {
+    unsigned int total = 0;
+    unsigned int hidden = 0;
+    int count = 0;
+    for (int i = 0; i < MAX_VARS; i++) {
+        const char *name = varstore_get_name(i);
+        if (!name) continue;
+
+        int is_dir_item = (strncmp(name, "DIR:", 4) == 0);
+        const char *real = is_dir_item ? name + 4 : name;
+        if (!entry_under_dir(real, dir)) continue;
+        if (is_dir_item) continue;
+
+        const char *val = varstore_get(name);
+        unsigned int len = val ? (unsigned int)strlen(val) : 0;
+        total += len;
+        count++;
+        if (is_hidden_entry(real)) hidden += len;
+    }
+    if (hidden_bytes) *hidden_bytes = hidden;
+    if (file_count) *file_count = count;
+    return total;
+}
+
+// Prints the size of every file under dir (recursive), optionally including hidden files.
+static void print_file_sizes(const char *dir, int include_hidden) {
+    int found = 0;
+    for (int i = 0; i < MAX_VARS; i++) {
+        const char *name = varstore_get_name(i);
+        if (!name) continue;
+        if (strncmp(name, "DIR:", 4) == 0) continue;
+        if (!entry_under_dir(name, dir)) continue;
+        if (!include_hidden && is_hidden_entry(name)) continue;
+
+        const char *val = varstore_get(name);
+        unsigned int len = val ? (unsigned int)strlen(val) : 0;
+
+        const char *p = name;
+        while (*p) screen_putchar(*p++);
+        const char *sep = ": ";
+        while (*sep) screen_putchar(*sep++);
+        print_uint(len);
+        const char *b = " bytes\n";
+        while (*b) screen_putchar(*b++);
+        found = 1;
+    }
+    if (!found) {
+        const char *msg = "(no files)\n";
+        while (*msg) screen_putchar(*msg++);
     }
 }
 
@@ -757,6 +844,8 @@ static void execute_command(char *cmd) {
             "  rem file             - Delete a file\n"
             "  remd dir             - Delete an empty directory\n"
             "  yremd dir            - Force delete a directory and all its contents\n"
+            "  size path            - Show size of a file or directory (size / for storage)\n"
+            "  rooted size /        - Show root storage and include hidden file sizes\n"
             "  ed filename          - Edit a file (line editor)\n"
             "  basicHow             - Show BASIC programming guide\n"
             "  runB                 - run BASIC programs\n"
@@ -1016,6 +1105,108 @@ static void execute_command(char *cmd) {
             strcat(key, fullpath);
             varstore_delete(key);
             screen_putchar('\n');
+        }
+        return;
+    }
+
+    // ---- size ----
+    if (strcmp(cmd, "size") == 0) {
+        screen_putchar('\n');
+        const char *err = "Usage: size <file|directory|/>\n";
+        while (*err) screen_putchar(*err++);
+        return;
+    }
+    if (strncmp(cmd, "size ", 5) == 0) {
+        char *path = cmd + 5;
+        while (*path == ' ') path++;
+        if (*path == '\0') {
+            screen_putchar('\n');
+            const char *err = "Usage: size <file|directory|/>\n";
+            while (*err) screen_putchar(*err++);
+            return;
+        }
+
+        char fullpath[MAX_PATH];
+        normalize_path(fullpath, cwd, path);
+
+        screen_putchar('\n');
+
+        // Root directory: full filesystem summary including hidden entries
+        if (fullpath[0] == '\0') {
+            unsigned int hidden_bytes = 0;
+            int file_count = 0;
+            unsigned int used = directory_size("", &hidden_bytes, &file_count);
+            unsigned int free_bytes = STORAGE_TOTAL_BYTES > used ? STORAGE_TOTAL_BYTES - used : 0;
+
+            const char *p1 = "Used: ";
+            while (*p1) screen_putchar(*p1++);
+            print_uint(used);
+            const char *p2 = " bytes (including hidden files)\n";
+            while (*p2) screen_putchar(*p2++);
+
+            const char *p3 = "Hidden files: ";
+            while (*p3) screen_putchar(*p3++);
+            print_uint(hidden_bytes);
+            const char *p4 = " bytes\n";
+            while (*p4) screen_putchar(*p4++);
+
+            const char *p5 = "Files: ";
+            while (*p5) screen_putchar(*p5++);
+            print_uint((unsigned int)file_count);
+            screen_putchar('\n');
+
+            const char *p6 = "Free: ";
+            while (*p6) screen_putchar(*p6++);
+            print_uint(free_bytes);
+            const char *p7 = " bytes\n";
+            while (*p7) screen_putchar(*p7++);
+
+            const char *p8 = "Total storage: ";
+            while (*p8) screen_putchar(*p8++);
+            print_uint(STORAGE_TOTAL_BYTES);
+            const char *p9 = " bytes (";
+            while (*p9) screen_putchar(*p9++);
+            print_uint(STORAGE_TOTAL_BYTES / 1024);
+            const char *p10 = " KB / ";
+            while (*p10) screen_putchar(*p10++);
+            print_uint(STORAGE_TOTAL_BYTES / (1024 * 1024));
+            const char *p11 = " MB)\n";
+            while (*p11) screen_putchar(*p11++);
+
+            const char *p12 = "File sizes:\n";
+            while (*p12) screen_putchar(*p12++);
+            print_file_sizes("", rooted_count >= 1);
+            return;
+        }
+
+        if (is_dir(fullpath)) {
+            int file_count = 0;
+            unsigned int total = directory_size(fullpath, NULL, &file_count);
+            const char *p = fullpath;
+            while (*p) screen_putchar(*p++);
+            const char *sep = ": ";
+            while (*sep) screen_putchar(*sep++);
+            print_uint(total);
+            const char *b = " bytes (";
+            while (*b) screen_putchar(*b++);
+            print_uint((unsigned int)file_count);
+            const char *f = " files)\n";
+            while (*f) screen_putchar(*f++);
+            return;
+        }
+
+        const char *content = varstore_get(fullpath);
+        if (content != NULL) {
+            const char *p = fullpath;
+            while (*p) screen_putchar(*p++);
+            const char *sep = ": ";
+            while (*sep) screen_putchar(*sep++);
+            print_uint((unsigned int)strlen(content));
+            const char *b = " bytes\n";
+            while (*b) screen_putchar(*b++);
+        } else {
+            const char *err = "No such file or directory\n";
+            while (*err) screen_putchar(*err++);
         }
         return;
     }
